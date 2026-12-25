@@ -791,7 +791,7 @@
 
     btnDriveConnect.addEventListener('click', () => {
       if (!tokenClient && !initTokenClient()) return;
-      tokenClient.requestAccessToken({ prompt: accessToken ? '' : 'consent' });
+      tokenClient.requestAccessToken({ prompt: 'select_account consent' });
     });
 
     document.getElementById('btn-sync').addEventListener('click', () => {
