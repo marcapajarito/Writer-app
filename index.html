@@ -473,6 +473,16 @@
     // State
     const STORAGE_KEY = 'writer_docs_v1';
     const CLIENT_ID_KEY = 'writer_gdrive_client_id';
+    const DEFAULT_CLIENT_ID = '1006890424204-rb983nqult55apufq74bg27sqm8h1b3j.apps.googleusercontent.com';
+    const OLD_WRONG_CLIENT_ID = '1006890424204-rb9g5l0u0c3r9b5g8h8f4q0n2r7k8c4.apps.googleusercontent.com';
+    function getClientId() {
+      const stored = localStorage.getItem(CLIENT_ID_KEY);
+      if (!stored || stored === OLD_WRONG_CLIENT_ID) {
+        localStorage.setItem(CLIENT_ID_KEY, DEFAULT_CLIENT_ID);
+        return DEFAULT_CLIENT_ID;
+      }
+      return stored;
+    }
     const THEME_KEY = 'writer_theme';
     const DRIVE_FOLDER_NAME = 'WriterApp';
     const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
@@ -751,7 +761,7 @@
 
     // Config Modal
     document.getElementById('btn-drive-config').addEventListener('click', () => {
-      inputClientId.value = localStorage.getItem(CLIENT_ID_KEY) || '';
+      inputClientId.value = getClientId();
       modalConfig.classList.add('open');
     });
 
@@ -778,7 +788,7 @@
 
     // Google Drive API
     function initTokenClient() {
-      const clientId = localStorage.getItem(CLIENT_ID_KEY);
+      const clientId = getClientId();
       if (!clientId) {
         modalConfig.classList.add('open');
         return false;
