@@ -400,14 +400,15 @@
   <div class="app" id="app">
     <aside class="sidebar collapsed" id="sidebar">
       <div class="sidebar-header">
+        <button class="btn" id="btn-close-sidebar" title="Volver al editor">← Volver</button>
         <span class="sidebar-title">Documentos</span>
         <button class="btn" id="btn-new" title="Nuevo documento">+ Nuevo</button>
       </div>
       <div class="doc-list" id="doc-list"></div>
       <div class="sidebar-footer">
         <button class="btn btn-primary" id="btn-drive-connect">Conectar Google Drive</button>
+        <button class="btn" id="btn-drive-config" style="width:100%; justify-content:center; border:1px solid var(--border); padding:8px 12px;">Configurar ID</button>
         <div style="display:flex; justify-content:space-between;">
-          <button class="btn" id="btn-drive-config">Configurar ID</button>
           <button class="btn" id="btn-export">Exportar .md</button>
           <button class="btn" id="btn-delete" style="color:#ff3b30;">Borrar</button>
         </div>
@@ -457,7 +458,7 @@
       <p>Pega tu OAuth 2.0 Client ID de Google Cloud Console. Los archivos .md se guardarán en la carpeta <strong>WriterApp</strong> de tu Google Drive.</p>
       <input type="text" id="input-client-id" placeholder="123456789-xxxx.apps.googleusercontent.com" />
       <div class="modal-actions">
-        <button class="btn" id="btn-modal-close">Cancelar</button>
+        <button class="btn" id="btn-modal-close">← Volver</button>
         <button class="btn btn-primary" style="width:auto;" id="btn-modal-save">Guardar</button>
       </div>
     </div>
@@ -673,6 +674,11 @@
       sidebarEl.classList.toggle('collapsed');
     });
 
+    document.getElementById('btn-close-sidebar').addEventListener('click', () => {
+      sidebarEl.classList.add('collapsed');
+      editorEl.focus();
+    });
+
     document.getElementById('btn-new').addEventListener('click', () => {
       const doc = createDocObject(`Nota ${docs.length + 1}.md`, '');
       docs.unshift(doc);
@@ -753,13 +759,21 @@
       modalConfig.classList.remove('open');
     });
 
+    modalConfig.addEventListener('click', (e) => {
+      if (e.target === modalConfig) modalConfig.classList.remove('open');
+    });
+
     document.getElementById('btn-modal-save').addEventListener('click', () => {
-      const val = inputClientId.value.trim();
-      if (val) {
-        localStorage.setItem(CLIENT_ID_KEY, val);
-        tokenClient = null;
+      const val = inputClientId.value.trim().replace(/\s+/g, '');
+      if (!val.endsWith('.apps.googleusercontent.com')) {
+        alert('Ese Client ID no está completo. Debe terminar en .apps.googleusercontent.com');
+        inputClientId.focus();
+        return;
       }
+      localStorage.setItem(CLIENT_ID_KEY, val);
+      tokenClient = null;
       modalConfig.classList.remove('open');
+      setSyncStatus('', 'ID guardado');
     });
 
     // Google Drive API
@@ -784,6 +798,10 @@
           accessToken = resp.access_token;
           btnDriveConnect.textContent = 'Drive Conectado ✓';
           await fullDriveSync();
+        },
+        error_callback: () => {
+          setSyncStatus('err', 'Sin conexión');
+          sidebarEl.classList.remove('collapsed');
         }
       });
       return true;
