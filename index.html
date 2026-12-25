@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Writer</title>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Writer" />
+  <meta name="theme-color" content="#ffffff" id="theme-meta" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js" defer></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --bg-sidebar: #f7f7f7;
+      --text: #1a1a1a;
+      --muted: #8a8a8a;
+      --dimmed: rgba(26, 26, 26, 0.22);
+      --border: #e6e6e6;
+      --accent: #007aff;
+      --hover: #efefef;
+      --font-editor: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    [data-theme="dark"] {
+      --bg: #111111;
+      --bg-sidebar: #181818;
+      --text: #e6e6e6;
+      --muted: #777777;
+      --dimmed: rgba(230, 230, 230, 0.2);
+      --border: #262626;
+      --accent: #0a84ff;
+      --hover: #222222;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-ui);
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    .app {
+      display: flex;
+      height: 100%;
+      width: 100%;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: 260px;
+      min-width: 260px;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.22s ease, margin-left 0.22s ease;
+      z-index: 20;
+    }
+
+    .sidebar.collapsed {
+      margin-left: -260px;
+    }
+
+    .sidebar-header {
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sidebar-title {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .doc-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+    }
+
+    .doc-item {
+      padding: 10px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      margin-bottom: 2px;
+    }
+
+    .doc-item:hover { background: var(--hover); }
+    .doc-item.active { background: var(--hover); font-weight: 600; }
+
+    .doc-item-title {
+      font-size: 14px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .doc-item-meta {
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .sidebar-footer {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    /* Main workspace */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      position: relative;
+    }
+
+    .topbar {
+      height: 48px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid transparent;
+      transition: opacity 0.25s ease;
+    }
+
+    .topbar-left, .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .filename-input {
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-family: var(--font-ui);
+      font-size: 14px;
+      font-weight: 500;
+      width: 180px;
+      outline: none;
+      padding: 4px 6px;
+      border-radius: 4px;
+    }
+
+    .filename-input:focus { background: var(--hover); }
+
+    .btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      font-family: var(--font-ui);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 6px 9px;
+      border-radius: 5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .btn:hover { background: var(--hover); color: var(--text); }
+    .btn.active { color: var(--text); background: var(--hover); }
+    .btn-primary {
+      background: var(--text);
+      color: var(--bg);
+      justify-content: center;
+      width: 100%;
+      padding: 8px 12px;
+    }
+    .btn-primary:hover { opacity: 0.85; background: var(--text); color: var(--bg); }
+
+    /* Editor container */
+    .workspace {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .editor-wrap {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+    }
+
+    .editor-stage {
+      position: relative;
+      width: 100%;
+      max-width: 720px;
+      height: 100%;
+    }
+
+    .editor-backdrop,
+    .editor-textarea {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      padding: 40px 28px 50vh 28px;
+      font-family: var(--font-editor);
+      font-size: 17px;
+      line-height: 1.75;
+      letter-spacing: -0.01em;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+      overflow-y: auto;
+      border: none;
+      outline: none;
+      resize: none;
+      background: transparent;
+    }
+
+    .editor-backdrop {
+      pointer-events: none;
+      color: transparent;
+      z-index: 1;
+    }
+
+    .editor-textarea {
+      color: var(--text);
+      caret-color: var(--accent);
+      z-index: 2;
+    }
+
+    /* Focus Mode */
+    .focus-active .editor-textarea {
+      color: transparent;
+    }
+
+    .focus-active .editor-backdrop {
+      color: var(--dimmed);
+    }
+
+    .focus-active .editor-backdrop .active-block {
+      color: var(--text);
+    }
+
+    .focus-active .topbar,
+    .focus-active .statusbar {
+      opacity: 0.18;
+    }
+
+    .focus-active .topbar:hover,
+    .focus-active .statusbar:hover {
+      opacity: 1;
+    }
+
+    /* Markdown Preview */
+    .preview-pane {
+      flex: 1;
+      overflow-y: auto;
+      padding: 40px 32px 20vh 32px;
+      border-left: 1px solid var(--border);
+      display: none;
+    }
+
+    .preview-pane.visible { display: block; }
+
+    .preview-inner {
+      max-width: 680px;
+      margin: 0 auto;
+      font-family: var(--font-ui);
+      font-size: 17px;
+      line-height: 1.75;
+    }
+
+    .preview-inner h1, .preview-inner h2, .preview-inner h3 { margin: 1.4em 0 0.6em; font-weight: 600; line-height: 1.3; }
+    .preview-inner h1 { font-size: 1.9em; }
+    .preview-inner h2 { font-size: 1.45em; }
+    .preview-inner h3 { font-size: 1.2em; }
+    .preview-inner p { margin-bottom: 1.1em; }
+    .preview-inner ul, .preview-inner ol { margin: 0 0 1.1em 1.5em; }
+    .preview-inner blockquote { border-left: 2px solid var(--muted); padding-left: 14px; color: var(--muted); margin: 1em 0; }
+    .preview-inner code { font-family: var(--font-editor); font-size: 0.9em; background: var(--hover); padding: 2px 5px; border-radius: 3px; }
+    .preview-inner pre { background: var(--hover); padding: 14px; border-radius: 6px; overflow-x: auto; margin-bottom: 1.1em; }
+    .preview-inner pre code { background: transparent; padding: 0; }
+    .preview-inner hr { border: none; border-top: 1px solid var(--border); margin: 2em 0; }
+
+    /* Status bar */
+    .statusbar {
+      height: 32px;
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      font-family: var(--font-editor);
+      transition: opacity 0.25s ease;
+    }
+
+    .sync-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--muted);
+      margin-right: 6px;
+    }
+    .sync-dot.ok { background: #34c759; }
+    .sync-dot.busy { background: #ff9f0a; }
+    .sync-dot.err { background: #ff3b30; }
+
+    /* Modal */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 20px;
+    }
+    .modal-overlay.open { display: flex; }
+
+    .modal {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      width: 100%;
+      max-width: 420px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal h3 { font-size: 16px; font-weight: 600; }
+    .modal p { font-size: 13px; color: var(--muted); line-height: 1.5; }
+    .modal input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg-sidebar);
+      color: var(--text);
+      font-family: var(--font-editor);
+      font-size: 12px;
+      outline: none;
+    }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+    /* Mobile adjustments */
+    @media (max-width: 768px) {
+      .sidebar {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        padding-top: env(safe-area-inset-top);
+        padding-bottom: env(safe-area-inset-bottom);
+        box-shadow: 4px 0 24px rgba(0,0,0,0.18);
+      }
+      .sidebar.collapsed {
+        margin-left: 0;
+        transform: translateX(-100%);
+      }
+      .filename-input { width: 120px; }
+      .editor-backdrop, .editor-textarea { padding: 24px 18px 45vh 18px; font-size: 16px; }
+      .preview-pane.visible { position: absolute; inset: 0; background: var(--bg); border-left: none; z-index: 10; }
+      .hide-mobile { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="sidebar collapsed" id="sidebar">
+      <div class="sidebar-header">
+        <span class="sidebar-title">Documentos</span>
+        <button class="btn" id="btn-new" title="Nuevo documento">+ Nuevo</button>
+      </div>
+      <div class="doc-list" id="doc-list"></div>
+      <div class="sidebar-footer">
+        <button class="btn btn-primary" id="btn-drive-connect">Conectar Google Drive</button>
+        <div style="display:flex; justify-content:space-between;">
+          <button class="btn" id="btn-drive-config">Configurar ID</button>
+          <button class="btn" id="btn-export">Exportar .md</button>
+          <button class="btn" id="btn-delete" style="color:#ff3b30;">Borrar</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="btn" id="btn-sidebar" title="Archivos (Cmd+\)">☰</button>
+          <input type="text" class="filename-input" id="filename" value="Sin título.md" spellcheck="false" />
+        </div>
+        <div class="topbar-right">
+          <button class="btn" id="btn-focus" title="Modo Foco (Cmd+Shift+F)">Foco</button>
+          <button class="btn" id="btn-preview" title="Vista Previa (Cmd+P)">Vista</button>
+          <button class="btn" id="btn-sync" title="Sincronizar ahora">↻</button>
+          <button class="btn" id="btn-theme" title="Cambiar tema">◐</button>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <div class="editor-wrap">
+          <div class="editor-stage">
+            <div class="editor-backdrop" id="backdrop" aria-hidden="true"></div>
+            <textarea class="editor-textarea" id="editor" placeholder="Empieza a escribir..." spellcheck="true"></textarea>
+          </div>
+        </div>
+        <div class="preview-pane" id="preview-pane">
+          <div class="preview-inner" id="preview-content"></div>
+        </div>
+      </div>
+
+      <footer class="statusbar">
+        <div>
+          <span class="sync-dot" id="sync-dot"></span>
+          <span id="sync-label">Local</span>
+        </div>
+        <div id="stats">0 palabras · 0 min</div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Modal Config Google Client ID -->
+  <div class="modal-overlay" id="modal-config">
+    <div class="modal">
+      <h3>Google Drive Client ID</h3>
+      <p>Pega tu OAuth 2.0 Client ID de Google Cloud Console. Los archivos .md se guardarán en la carpeta <strong>WriterApp</strong> de tu Google Drive.</p>
+      <input type="text" id="input-client-id" placeholder="123456789-xxxx.apps.googleusercontent.com" />
+      <div class="modal-actions">
+        <button class="btn" id="btn-modal-close">Cancelar</button>
+        <button class="btn btn-primary" style="width:auto;" id="btn-modal-save">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Service Worker
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    // State
+    const STORAGE_KEY = 'writer_docs_v1';
+    const CLIENT_ID_KEY = 'writer_gdrive_client_id';
+    const THEME_KEY = 'writer_theme';
+    const DRIVE_FOLDER_NAME = 'WriterApp';
+    const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+
+    let docs = [];
+    let currentDocId = null;
+    let focusMode = false;
+    let previewMode = false;
+    let accessToken = null;
+    let tokenClient = null;
+    let driveFolderId = null;
+    let saveTimer = null;
+    let driveSyncTimer = null;
+
+    // Elements
+    const appEl = document.getElementById('app');
+    const sidebarEl = document.getElementById('sidebar');
+    const docListEl = document.getElementById('doc-list');
+    const editorEl = document.getElementById('editor');
+    const backdropEl = document.getElementById('backdrop');
+    const filenameEl = document.getElementById('filename');
+    const previewPaneEl = document.getElementById('preview-pane');
+    const previewContentEl = document.getElementById('preview-content');
+    const statsEl = document.getElementById('stats');
+    const syncDotEl = document.getElementById('sync-dot');
+    const syncLabelEl = document.getElementById('sync-label');
+    const btnFocus = document.getElementById('btn-focus');
+    const btnPreview = document.getElementById('btn-preview');
+    const btnDriveConnect = document.getElementById('btn-drive-connect');
+    const modalConfig = document.getElementById('modal-config');
+    const inputClientId = document.getElementById('input-client-id');
+
+    // Theme
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      document.getElementById('theme-meta').setAttribute('content', theme === 'dark' ? '#111111' : '#ffffff');
+      localStorage.setItem(THEME_KEY, theme);
+    }
+    applyTheme(localStorage.getItem(THEME_KEY) || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+
+    document.getElementById('btn-theme').addEventListener('click', () => {
+      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      applyTheme(next);
+    });
+
+    // Storage helpers
+    function loadLocalDocs() {
+      try {
+        docs = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+      } catch {
+        docs = [];
+      }
+      if (docs.length === 0) {
+        const first = createDocObject('Bienvenido.md', '# Writer\n\nEscribe en Markdown puro.\n\nActiva **Foco** para atenuar todo excepto el párrafo actual.\n');
+        docs.push(first);
+        saveLocalDocs();
+      }
+      selectDoc(docs[0].id);
+    }
+
+    function createDocObject(name, content = '', driveId = null) {
+      return {
+        id: 'doc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        name: name.endsWith('.md') ? name : name + '.md',
+        content,
+        driveId,
+        updatedAt: Date.now()
+      };
+    }
+
+    function saveLocalDocs() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(docs));
+      renderDocList();
+    }
+
+    function getCurrentDoc() {
+      return docs.find((d) => d.id === currentDocId);
+    }
+
+    function selectDoc(id) {
+      currentDocId = id;
+      const doc = getCurrentDoc();
+      if (!doc) return;
+      filenameEl.value = doc.name;
+      editorEl.value = doc.content;
+      updateStats();
+      updateBackdrop();
+      if (previewMode) renderPreview();
+      renderDocList();
+    }
+
+    function renderDocList() {
+      docs.sort((a, b) => b.updatedAt - a.updatedAt);
+      docListEl.innerHTML = '';
+      docs.forEach((doc) => {
+        const div = document.createElement('div');
+        div.className = 'doc-item' + (doc.id === currentDocId ? ' active' : '');
+        const date = new Date(doc.updatedAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short' });
+        div.innerHTML = `
+          <div class="doc-item-title">${escapeHtml(doc.name)}</div>
+          <div class="doc-item-meta">
+            <span>${date}</span>
+            <span>${doc.driveId ? 'Drive' : 'Local'}</span>
+          </div>
+        `;
+        div.addEventListener('click', () => {
+          selectDoc(doc.id);
+          if (window.innerWidth <= 768) sidebarEl.classList.add('collapsed');
+        });
+        docListEl.appendChild(div);
+      });
+    }
+
+    // Editor logic
+    function escapeHtml(str) {
+      return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function updateBackdrop() {
+      if (!focusMode) return;
+      const text = editorEl.value;
+      const pos = editorEl.selectionStart || 0;
+      const before = text.lastIndexOf('\n\n', pos - 1);
+      const start = before === -1 ? 0 : before + 2;
+      const after = text.indexOf('\n\n', pos);
+      const end = after === -1 ? text.length : after;
+
+      const part1 = escapeHtml(text.slice(0, start));
+      const active = escapeHtml(text.slice(start, end));
+      const part3 = escapeHtml(text.slice(end));
+
+      backdropEl.innerHTML = part1 + `<span class="active-block">${active}</span>` + part3 + '\n';
+      backdropEl.scrollTop = editorEl.scrollTop;
+    }
+
+    function updateStats() {
+      const text = editorEl.value.trim();
+      const words = text ? text.split(/\s+/).length : 0;
+      const mins = Math.max(1, Math.ceil(words / 200));
+      statsEl.textContent = `${words} palabras · ${words === 0 ? 0 : mins} min`;
+    }
+
+    function renderPreview() {
+      if (window.marked) {
+        previewContentEl.innerHTML = window.marked.parse(editorEl.value);
+      } else {
+        previewContentEl.innerHTML = '<pre>' + escapeHtml(editorEl.value) + '</pre>';
+      }
+    }
+
+    function setSyncStatus(state, label) {
+      syncDotEl.className = 'sync-dot' + (state ? ' ' + state : '');
+      syncLabelEl.textContent = label;
+    }
+
+    editorEl.addEventListener('input', () => {
+      const doc = getCurrentDoc();
+      if (!doc) return;
+      doc.content = editorEl.value;
+      doc.updatedAt = Date.now();
+      updateStats();
+      updateBackdrop();
+      if (previewMode) renderPreview();
+
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(saveLocalDocs, 350);
+
+      if (accessToken) {
+        setSyncStatus('busy', 'Pendiente...');
+        clearTimeout(driveSyncTimer);
+        driveSyncTimer = setTimeout(() => pushDocToDrive(doc), 1800);
+      }
+    });
+
+    editorEl.addEventListener('scroll', () => {
+      if (focusMode) backdropEl.scrollTop = editorEl.scrollTop;
+    });
+
+    ['keyup', 'click', 'select'].forEach((ev) => {
+      editorEl.addEventListener(ev, () => {
+        if (focusMode) updateBackdrop();
+      });
+    });
+
+    filenameEl.addEventListener('change', () => {
+      const doc = getCurrentDoc();
+      if (!doc) return;
+      let val = filenameEl.value.trim() || 'Sin título.md';
+      if (!val.endsWith('.md')) val += '.md';
+      filenameEl.value = val;
+      doc.name = val;
+      doc.updatedAt = Date.now();
+      saveLocalDocs();
+      if (accessToken) pushDocToDrive(doc);
+    });
+
+    // Toolbar actions
+    document.getElementById('btn-sidebar').addEventListener('click', () => {
+      sidebarEl.classList.toggle('collapsed');
+    });
+
+    document.getElementById('btn-new').addEventListener('click', () => {
+      const doc = createDocObject(`Nota ${docs.length + 1}.md`, '');
+      docs.unshift(doc);
+      saveLocalDocs();
+      selectDoc(doc.id);
+      editorEl.focus();
+      if (window.innerWidth <= 768) sidebarEl.classList.add('collapsed');
+    });
+
+    btnFocus.addEventListener('click', () => {
+      focusMode = !focusMode;
+      appEl.classList.toggle('focus-active', focusMode);
+      btnFocus.classList.toggle('active', focusMode);
+      if (focusMode) updateBackdrop();
+    });
+
+    btnPreview.addEventListener('click', () => {
+      previewMode = !previewMode;
+      previewPaneEl.classList.toggle('visible', previewMode);
+      btnPreview.classList.toggle('active', previewMode);
+      if (previewMode) renderPreview();
+    });
+
+    document.getElementById('btn-export').addEventListener('click', () => {
+      const doc = getCurrentDoc();
+      if (!doc) return;
+      const blob = new Blob([doc.content], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = doc.name;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById('btn-delete').addEventListener('click', async () => {
+      const doc = getCurrentDoc();
+      if (!doc) return;
+      if (!confirm(`¿Borrar "${doc.name}"?`)) return;
+      if (accessToken && doc.driveId) {
+        await trashDriveFile(doc.driveId);
+      }
+      docs = docs.filter((d) => d.id !== doc.id);
+      if (docs.length === 0) {
+        docs.push(createDocObject('Sin título.md', ''));
+      }
+      saveLocalDocs();
+      selectDoc(docs[0].id);
+    });
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod) return;
+      if (e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveLocalDocs();
+        if (accessToken && getCurrentDoc()) pushDocToDrive(getCurrentDoc());
+      } else if (e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        btnPreview.click();
+      } else if (e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        btnFocus.click();
+      } else if (e.key === '\\') {
+        e.preventDefault();
+        sidebarEl.classList.toggle('collapsed');
+      }
+    });
+
+    // Config Modal
+    document.getElementById('btn-drive-config').addEventListener('click', () => {
+      inputClientId.value = localStorage.getItem(CLIENT_ID_KEY) || '';
+      modalConfig.classList.add('open');
+    });
+
+    document.getElementById('btn-modal-close').addEventListener('click', () => {
+      modalConfig.classList.remove('open');
+    });
+
+    document.getElementById('btn-modal-save').addEventListener('click', () => {
+      const val = inputClientId.value.trim();
+      if (val) {
+        localStorage.setItem(CLIENT_ID_KEY, val);
+        tokenClient = null;
+      }
+      modalConfig.classList.remove('open');
+    });
+
+    // Google Drive API
+    function initTokenClient() {
+      const clientId = localStorage.getItem(CLIENT_ID_KEY);
+      if (!clientId) {
+        modalConfig.classList.add('open');
+        return false;
+      }
+      if (!window.google || !google.accounts || !google.accounts.oauth2) {
+        alert('Google Identity aún está cargando. Intenta en 2 segundos.');
+        return false;
+      }
+      tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: clientId,
+        scope: DRIVE_SCOPE,
+        callback: async (resp) => {
+          if (resp.error) {
+            setSyncStatus('err', 'Error Auth');
+            return;
+          }
+          accessToken = resp.access_token;
+          btnDriveConnect.textContent = 'Drive Conectado ✓';
+          await fullDriveSync();
+        }
+      });
+      return true;
+    }
+
+    btnDriveConnect.addEventListener('click', () => {
+      if (!tokenClient && !initTokenClient()) return;
+      tokenClient.requestAccessToken({ prompt: accessToken ? '' : 'consent' });
+    });
+
+    document.getElementById('btn-sync').addEventListener('click', () => {
+      if (!accessToken) {
+        btnDriveConnect.click();
+      } else {
+        fullDriveSync();
+      }
+    });
+
+    async function driveFetch(url, options = {}) {
+      const res = await fetch(url, {
+        ...options,
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          ...(options.headers || {})
+        }
+      });
+      if (res.status === 401) {
+        accessToken = null;
+        btnDriveConnect.textContent = 'Reconectar Drive';
+        setSyncStatus('err', 'Sesión expirada');
+        throw new Error('401');
+      }
+      return res;
+    }
+
+    async function ensureDriveFolder() {
+      if (driveFolderId) return driveFolderId;
+      const q = encodeURIComponent(`mimeType='application/vnd.google-apps.folder' and name='${DRIVE_FOLDER_NAME}' and trashed=false`);
+      const res = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`);
+      const data = await res.json();
+      if (data.files && data.files.length > 0) {
+        driveFolderId = data.files[0].id;
+        return driveFolderId;
+      }
+      const createRes = await driveFetch('https://www.googleapis.com/drive/v3/files', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: DRIVE_FOLDER_NAME, mimeType: 'application/vnd.google-apps.folder' })
+      });
+      const created = await createRes.json();
+      driveFolderId = created.id;
+      return driveFolderId;
+    }
+
+    async function fullDriveSync() {
+      if (!accessToken) return;
+      try {
+        setSyncStatus('busy', 'Sincronizando...');
+        const folderId = await ensureDriveFolder();
+        const q = encodeURIComponent(`'${folderId}' in parents and trashed=false`);
+        const res = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)`);
+        const data = await res.json();
+        const remoteFiles = data.files || [];
+
+        for (const rf of remoteFiles) {
+          if (!rf.name.endsWith('.md')) continue;
+          const local = docs.find((d) => d.driveId === rf.id || d.name === rf.name);
+          const remoteTime = new Date(rf.modifiedTime).getTime();
+
+          if (!local) {
+            const contentRes = await driveFetch(`https://www.googleapis.com/drive/v3/files/${rf.id}?alt=media`);
+            const text = await contentRes.text();
+            const newDoc = createDocObject(rf.name, text, rf.id);
+            newDoc.updatedAt = remoteTime;
+            docs.push(newDoc);
+          } else if (remoteTime > local.updatedAt + 2000) {
+            const contentRes = await driveFetch(`https://www.googleapis.com/drive/v3/files/${rf.id}?alt=media`);
+            local.content = await contentRes.text();
+            local.name = rf.name;
+            local.driveId = rf.id;
+            local.updatedAt = remoteTime;
+            if (local.id === currentDocId) {
+              editorEl.value = local.content;
+              filenameEl.value = local.name;
+              updateStats();
+              updateBackdrop();
+            }
+          } else if (!local.driveId) {
+            local.driveId = rf.id;
+          }
+        }
+
+        // Push local-only docs to Drive
+        for (const doc of docs) {
+          if (!doc.driveId) {
+            await pushDocToDrive(doc, true);
+          }
+        }
+
+        saveLocalDocs();
+        setSyncStatus('ok', 'Sincronizado');
+      } catch (err) {
+        if (err.message !== '401') setSyncStatus('err', 'Error Drive');
+      }
+    }
+
+    async function pushDocToDrive(doc, silent = false) {
+      if (!accessToken || !doc) return;
+      try {
+        if (!silent) setSyncStatus('busy', 'Guardando...');
+        const folderId = await ensureDriveFolder();
+        const boundary = '-------writerappboundary';
+        const metadata = doc.driveId
+          ? { name: doc.name, mimeType: 'text/markdown' }
+          : { name: doc.name, mimeType: 'text/markdown', parents: [folderId] };
+
+        const body =
+          `\r\n--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
+          JSON.stringify(metadata) +
+          `\r\n--${boundary}\r\nContent-Type: text/markdown; charset=UTF-8\r\n\r\n` +
+          doc.content +
+          `\r\n--${boundary}--`;
+
+        const url = doc.driveId
+          ? `https://www.googleapis.com/upload/drive/v3/files/${doc.driveId}?uploadType=multipart`
+          : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`;
+
+        const res = await driveFetch(url, {
+          method: doc.driveId ? 'PATCH' : 'POST',
+          headers: { 'Content-Type': `multipart/related; boundary="${boundary}"` },
+          body
+        });
+        const data = await res.json();
+        if (data.id) {
+          doc.driveId = data.id;
+          saveLocalDocs();
+        }
+        if (!silent) setSyncStatus('ok', 'Sincronizado');
+      } catch (err) {
+        if (err.message !== '401') setSyncStatus('err', 'Error al guardar');
+      }
+    }
+
+    async function trashDriveFile(fileId) {
+      try {
+        await driveFetch(`https://www.googleapis.com/drive/v3/files/${fileId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ trashed: true })
+        });
+      } catch {}
+    }
+
+    loadLocalDocs();
+  </script>
+</body>
+</html>
