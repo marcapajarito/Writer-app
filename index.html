@@ -497,6 +497,8 @@
     const STORAGE_KEY = 'writer_docs_v1';
     const BACKUP_KEY = 'writer_docs_pre_sync_backup';
     const DRIVE_CONNECTED_KEY = 'writer_drive_connected';
+    const POSITIONS_KEY = 'writer_positions';
+    const LAST_DOC_KEY = 'writer_last_doc';
     const CLIENT_ID_KEY = 'writer_gdrive_client_id';
     const DEFAULT_CLIENT_ID = '1006890424204-rb983nqult55apufq74bg27sqm8h1b3j.apps.googleusercontent.com';
     const OLD_WRONG_CLIENT_ID = '1006890424204-rb9g5l0u0c3r9b5g8h8f4q0n2r7k8c4.apps.googleusercontent.com';
@@ -565,7 +567,8 @@
         docs.push(first);
         saveLocalDocs();
       }
-      selectDoc(docs[0].id);
+      const lastId = localStorage.getItem(LAST_DOC_KEY);
+      selectDoc(docs.some((d) => d.id === lastId) ? lastId : docs[0].id);
     }
 
     function createDocObject(name, content = '', driveId = null) {
@@ -587,14 +590,43 @@
       return docs.find((d) => d.id === currentDocId);
     }
 
+    function savePosition() {
+      if (!currentDocId) return;
+      try {
+        const positions = JSON.parse(localStorage.getItem(POSITIONS_KEY)) || {};
+        positions[currentDocId] = {
+          cursor: editorEl.selectionStart || 0,
+          scroll: editorEl.scrollTop || 0
+        };
+        localStorage.setItem(POSITIONS_KEY, JSON.stringify(positions));
+      } catch {}
+    }
+
+    function restorePosition() {
+      try {
+        const positions = JSON.parse(localStorage.getItem(POSITIONS_KEY)) || {};
+        const pos = positions[currentDocId];
+        if (!pos) return;
+        const cursor = Math.min(pos.cursor || 0, editorEl.value.length);
+        editorEl.setSelectionRange(cursor, cursor);
+        requestAnimationFrame(() => {
+          editorEl.scrollTop = pos.scroll || 0;
+          backdropEl.scrollTop = editorEl.scrollTop;
+        });
+      } catch {}
+    }
+
     function selectDoc(id) {
+      if (currentDocId && currentDocId !== id) savePosition();
       currentDocId = id;
+      localStorage.setItem(LAST_DOC_KEY, id);
       const doc = getCurrentDoc();
       if (!doc) return;
       filenameEl.value = doc.name;
       editorEl.value = doc.content;
       updateStats();
       updateBackdrop();
+      restorePosition();
       if (previewMode) renderPreview();
       renderDocList();
     }
@@ -689,13 +721,25 @@
       }
     });
 
+    let positionTimer = null;
+    function scheduleSavePosition() {
+      clearTimeout(positionTimer);
+      positionTimer = setTimeout(savePosition, 300);
+    }
     editorEl.addEventListener('scroll', () => {
       if (focusMode) backdropEl.scrollTop = editorEl.scrollTop;
+      scheduleSavePosition();
     });
+    editorEl.addEventListener('input', scheduleSavePosition);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) savePosition();
+    });
+    window.addEventListener('pagehide', savePosition);
 
     ['keyup', 'click', 'select'].forEach((ev) => {
       editorEl.addEventListener(ev, () => {
         if (focusMode) updateBackdrop();
+        scheduleSavePosition();
       });
     });
 
