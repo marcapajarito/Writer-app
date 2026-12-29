@@ -408,6 +408,7 @@
       <div class="sidebar-footer">
         <button class="btn btn-primary" id="btn-drive-connect">Conectar Google Drive</button>
         <button class="btn" id="btn-drive-config" style="width:100%; justify-content:center; border:1px solid var(--border); padding:8px 12px;">Configurar ID</button>
+        <button class="btn" id="btn-restore-backup" style="width:100%; justify-content:center; border:1px solid var(--border); padding:8px 12px; display:none;">Restaurar copia local</button>
         <div style="display:flex; justify-content:space-between;">
           <button class="btn" id="btn-export">Exportar .md</button>
           <button class="btn" id="btn-delete" style="color:#ff3b30;">Borrar</button>
@@ -472,6 +473,7 @@
 
     // State
     const STORAGE_KEY = 'writer_docs_v1';
+    const BACKUP_KEY = 'writer_docs_pre_sync_backup';
     const CLIENT_ID_KEY = 'writer_gdrive_client_id';
     const DEFAULT_CLIENT_ID = '1006890424204-rb983nqult55apufq74bg27sqm8h1b3j.apps.googleusercontent.com';
     const OLD_WRONG_CLIENT_ID = '1006890424204-rb9g5l0u0c3r9b5g8h8f4q0n2r7k8c4.apps.googleusercontent.com';
@@ -806,7 +808,7 @@
             return;
           }
           accessToken = resp.access_token;
-          btnDriveConnect.textContent = 'Drive Conectado ✓';
+          btnDriveConnect.textContent = 'Drive conectado ✓ · Desconectar';
           await fullDriveSync();
         },
         error_callback: () => {
@@ -818,9 +820,40 @@
     }
 
     btnDriveConnect.addEventListener('click', () => {
+      if (accessToken) {
+        if (!confirm('¿Desconectar Google Drive? Tus documentos quedan guardados en este dispositivo y no se sincronizan hasta que vuelvas a conectar.')) return;
+        if (window.google && google.accounts && google.accounts.oauth2) {
+          google.accounts.oauth2.revoke(accessToken, () => {});
+        }
+        accessToken = null;
+        driveFolderId = null;
+        btnDriveConnect.textContent = 'Conectar Google Drive';
+        setSyncStatus('', 'Local');
+        return;
+      }
       if (!tokenClient && !initTokenClient()) return;
       tokenClient.requestAccessToken({ prompt: 'select_account consent' });
     });
+
+    const btnRestoreBackup = document.getElementById('btn-restore-backup');
+    function refreshRestoreButton() {
+      btnRestoreBackup.style.display = localStorage.getItem(BACKUP_KEY) ? '' : 'none';
+    }
+    btnRestoreBackup.addEventListener('click', () => {
+      const raw = localStorage.getItem(BACKUP_KEY);
+      if (!raw) return;
+      if (!confirm('¿Restaurar la copia local guardada antes de la última sincronización? Reemplaza los documentos actuales de este dispositivo.')) return;
+      try {
+        const backup = JSON.parse(raw);
+        if (Array.isArray(backup.docs) && backup.docs.length) {
+          docs = backup.docs;
+          saveLocalDocs();
+          selectDoc(docs[0].id);
+          setSyncStatus('', 'Copia local restaurada');
+        }
+      } catch {}
+    });
+    refreshRestoreButton();
 
     document.getElementById('btn-sync').addEventListener('click', () => {
       if (!accessToken) {
@@ -869,6 +902,9 @@
     async function fullDriveSync() {
       if (!accessToken) return;
       try {
+        // Snapshot local docs before merging, so a bad sync can be undone.
+        localStorage.setItem(BACKUP_KEY, JSON.stringify({ at: Date.now(), docs }));
+        refreshRestoreButton();
         setSyncStatus('busy', 'Sincronizando...');
         const folderId = await ensureDriveFolder();
         const q = encodeURIComponent(`'${folderId}' in parents and trashed=false`);
