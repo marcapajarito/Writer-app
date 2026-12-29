@@ -889,16 +889,35 @@
             docs.push(newDoc);
           } else if (remoteTime > local.updatedAt + 2000) {
             const contentRes = await driveFetch(`https://www.googleapis.com/drive/v3/files/${rf.id}?alt=media`);
-            local.content = await contentRes.text();
-            local.name = rf.name;
+            const remoteText = await contentRes.text();
             local.driveId = rf.id;
-            local.updatedAt = remoteTime;
-            if (local.id === currentDocId) {
-              editorEl.value = local.content;
-              filenameEl.value = local.name;
-              updateStats();
-              updateBackdrop();
+            if (remoteText === local.content) {
+              local.updatedAt = remoteTime;
+            } else if (local.content.length > remoteText.length) {
+              // Local work is longer than the Drive copy: never overwrite it
+              // just because Drive has a newer timestamp. Push local up.
+              await pushDocToDrive(local, true);
+            } else {
+              // Both sides differ: keep the local version as a backup doc
+              // before taking the Drive version, so nothing is lost.
+              const backup = createDocObject(
+                rf.name.replace(/\.md$/, '') + ' (copia local).md',
+                local.content
+              );
+              docs.push(backup);
+              local.content = remoteText;
+              local.name = rf.name;
+              local.updatedAt = remoteTime;
+              if (local.id === currentDocId) {
+                editorEl.value = local.content;
+                filenameEl.value = local.name;
+                updateStats();
+                updateBackdrop();
+              }
             }
+          } else if (local.updatedAt > remoteTime + 2000) {
+            local.driveId = rf.id;
+            await pushDocToDrive(local, true);
           } else if (!local.driveId) {
             local.driveId = rf.id;
           }

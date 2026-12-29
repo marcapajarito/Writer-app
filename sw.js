@@ -1,4 +1,4 @@
-const CACHE_NAME = 'writer-pwa-v4';
+const CACHE_NAME = 'writer-pwa-v5';
 const ASSETS = [
   './',
   './manifest.json',
