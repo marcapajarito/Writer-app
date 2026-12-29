@@ -691,6 +691,35 @@
       editorEl.focus();
     });
 
+    // Swipe gestures: swipe left on the sidebar to fold it away,
+    // swipe right from the left edge to open it, tap outside to close.
+    let touchStartX = null;
+    let touchStartY = null;
+    document.addEventListener('touchstart', (e) => {
+      touchStartX = e.changedTouches[0].clientX;
+      touchStartY = e.changedTouches[0].clientY;
+    }, { passive: true });
+    document.addEventListener('touchend', (e) => {
+      if (touchStartX === null) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      const startX = touchStartX;
+      touchStartX = null;
+      touchStartY = null;
+      if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      const sidebarOpen = !sidebarEl.classList.contains('collapsed');
+      if (sidebarOpen && dx < 0) {
+        sidebarEl.classList.add('collapsed');
+      } else if (!sidebarOpen && dx > 0 && startX < 40) {
+        sidebarEl.classList.remove('collapsed');
+      }
+    }, { passive: true });
+    document.querySelector('.main').addEventListener('click', () => {
+      if (window.innerWidth <= 768 && !sidebarEl.classList.contains('collapsed')) {
+        sidebarEl.classList.add('collapsed');
+      }
+    });
+
     document.getElementById('btn-new').addEventListener('click', () => {
       const doc = createDocObject(`Nota ${docs.length + 1}.md`, '');
       docs.unshift(doc);
