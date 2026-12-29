@@ -474,6 +474,7 @@
     // State
     const STORAGE_KEY = 'writer_docs_v1';
     const BACKUP_KEY = 'writer_docs_pre_sync_backup';
+    const DRIVE_CONNECTED_KEY = 'writer_drive_connected';
     const CLIENT_ID_KEY = 'writer_gdrive_client_id';
     const DEFAULT_CLIENT_ID = '1006890424204-rb983nqult55apufq74bg27sqm8h1b3j.apps.googleusercontent.com';
     const OLD_WRONG_CLIENT_ID = '1006890424204-rb9g5l0u0c3r9b5g8h8f4q0n2r7k8c4.apps.googleusercontent.com';
@@ -837,10 +838,16 @@
             return;
           }
           accessToken = resp.access_token;
+          localStorage.setItem(DRIVE_CONNECTED_KEY, '1');
           btnDriveConnect.textContent = 'Drive conectado ✓ · Desconectar';
           await fullDriveSync();
         },
         error_callback: () => {
+          if (localStorage.getItem(DRIVE_CONNECTED_KEY) && !accessToken) {
+            btnDriveConnect.textContent = 'Reconectar Drive';
+            setSyncStatus('err', 'Toca Reconectar Drive');
+            return;
+          }
           setSyncStatus('err', 'Sin conexión');
           sidebarEl.classList.remove('collapsed');
         }
@@ -856,6 +863,7 @@
         }
         accessToken = null;
         driveFolderId = null;
+        localStorage.removeItem(DRIVE_CONNECTED_KEY);
         btnDriveConnect.textContent = 'Conectar Google Drive';
         setSyncStatus('', 'Local');
         return;
@@ -904,6 +912,10 @@
         accessToken = null;
         btnDriveConnect.textContent = 'Reconectar Drive';
         setSyncStatus('err', 'Sesión expirada');
+        // Google tokens last about an hour: try a silent renewal once.
+        if (localStorage.getItem(DRIVE_CONNECTED_KEY) && (tokenClient || initTokenClient())) {
+          tokenClient.requestAccessToken({ prompt: '' });
+        }
         throw new Error('401');
       }
       return res;
@@ -1050,6 +1062,23 @@
     }
 
     loadLocalDocs();
+
+    // If Drive was connected before, reconnect silently on open so the
+    // session does not just disappear when the Google token expires.
+    if (localStorage.getItem(DRIVE_CONNECTED_KEY)) {
+      btnDriveConnect.textContent = 'Reconectar Drive';
+      const trySilentReconnect = (attempts) => {
+        if (accessToken) return;
+        if (window.google && google.accounts && google.accounts.oauth2) {
+          if (tokenClient || initTokenClient()) {
+            tokenClient.requestAccessToken({ prompt: '' });
+          }
+        } else if (attempts > 0) {
+          setTimeout(() => trySilentReconnect(attempts - 1), 500);
+        }
+      };
+      trySilentReconnect(10);
+    }
   </script>
 </body>
 </html>
