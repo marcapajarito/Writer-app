@@ -14,6 +14,7 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js" defer></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
   <style>
     :root {
       --bg: #ffffff;
@@ -355,6 +356,25 @@
     body.drive-alert #sync-label { color: #ff3b30; font-weight: 700; }
     body.drive-alert .sync-dot { background: #ff3b30; width: 10px; height: 10px; }
 
+    .btn:disabled { opacity: 0.35; }
+    #reader-pane {
+      display: none; position: absolute; inset: 0; z-index: 20;
+      background: var(--bg); color: var(--text);
+      flex-direction: column;
+    }
+    #reader-pane.visible { display: flex; }
+    #reader-controls {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      padding: 12px; border-bottom: 1px solid var(--border);
+      font-family: var(--font-editor); font-size: 14px;
+    }
+    #reader-controls .btn { border: 1px solid var(--border); padding: 8px 12px; }
+    #reader-status { width: 100%; color: var(--muted); font-size: 13px; }
+    #reader-body { overflow-y: auto; padding: 24px 20px 80px; line-height: 1.7; font-size: 18px; }
+    #reader-body .reader-block { padding: 6px 10px; border-radius: 8px; margin: 0 0 14px; }
+    #reader-body .reader-block.active { background: rgba(255, 159, 10, 0.22); }
+    #reader-body .reader-heading { font-weight: 700; font-size: 22px; }
+
     /* Modal */
     .modal-overlay {
       position: fixed;
@@ -430,6 +450,8 @@
         <button class="btn btn-primary" id="btn-drive-connect">Conectar Google Drive</button>
         <button class="btn" id="btn-drive-config" style="width:100%; justify-content:center; border:1px solid var(--border); padding:8px 12px;">Configurar ID</button>
         <button class="btn" id="btn-restore-backup" style="width:100%; justify-content:center; border:1px solid var(--border); padding:8px 12px; display:none;">Restaurar copia local</button>
+        <button class="btn" id="btn-import-pdf" style="width:100%; justify-content:center; border:1px solid var(--border); padding:8px 12px;">Importar PDF (solo lectura)</button>
+        <input type="file" id="input-pdf" accept="application/pdf" style="display:none;" />
         <div style="display:flex; justify-content:space-between;">
           <button class="btn" id="btn-export">Exportar .md</button>
           <button class="btn" id="btn-delete" style="color:#ff3b30;">Borrar</button>
@@ -445,6 +467,9 @@
           <input type="text" class="filename-input" id="filename" value="Sin título.md" spellcheck="false" />
         </div>
         <div class="topbar-right">
+          <button class="btn" id="btn-undo" title="Deshacer (Cmd+Z)" disabled>↩</button>
+          <button class="btn" id="btn-redo" title="Rehacer (Cmd+Shift+Z)" disabled>↪</button>
+          <button class="btn" id="btn-listen" title="Escuchar este documento">▶ Escuchar</button>
           <button class="btn" id="btn-focus" title="Modo Foco (Cmd+Shift+F)">Foco</button>
           <button class="btn" id="btn-preview" title="Vista Previa (Cmd+P)">Vista</button>
           <button class="btn" id="btn-sync" title="Sincronizar ahora">↻</button>
@@ -462,6 +487,28 @@
         <div class="preview-pane" id="preview-pane">
           <div class="preview-inner" id="preview-content"></div>
         </div>
+      </div>
+
+      <div id="reader-pane">
+        <div id="reader-controls">
+          <button class="btn" id="btn-reader-play">▶ Leer</button>
+          <button class="btn" id="btn-reader-pause">⏸ Pausa</button>
+          <button class="btn" id="btn-reader-prev">⏮ Párrafo</button>
+          <button class="btn" id="btn-reader-next">Párrafo ⏭</button>
+          <label>Velocidad
+            <select id="reader-rate">
+              <option value="0.85">0.85×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.15">1.15×</option>
+              <option value="1.3">1.3×</option>
+              <option value="1.5">1.5×</option>
+            </select>
+          </label>
+          <button class="btn" id="btn-reader-test">Probar voz</button>
+          <button class="btn" id="btn-reader-close">✕ Cerrar</button>
+          <div id="reader-status">Toca «Probar voz» una vez. Si no suena, revisa volumen y el interruptor de silencio del iPhone.</div>
+        </div>
+        <div id="reader-body"></div>
       </div>
 
       <footer class="statusbar">
@@ -523,6 +570,8 @@
     let driveFolderId = null;
     let saveTimer = null;
     let driveSyncTimer = null;
+    let undoStack = [];
+    let redoStack = [];
 
     // Elements
     const appEl = document.getElementById('app');
@@ -624,6 +673,12 @@
       if (!doc) return;
       filenameEl.value = doc.name;
       editorEl.value = doc.content;
+      editorEl.readOnly = !!doc.readOnly;
+      filenameEl.readOnly = !!doc.readOnly;
+      document.getElementById('btn-export').style.display = doc.readOnly ? 'none' : '';
+      undoStack = [];
+      redoStack = [];
+      refreshUndoButtons();
       updateStats();
       updateBackdrop();
       restorePosition();
@@ -819,7 +874,7 @@
 
     document.getElementById('btn-export').addEventListener('click', () => {
       const doc = getCurrentDoc();
-      if (!doc) return;
+      if (!doc || doc.readOnly) return;
       const blob = new Blob([doc.content], { type: 'text/markdown;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -1075,7 +1130,7 @@
 
         // Push local-only docs to Drive
         for (const doc of docs) {
-          if (!doc.driveId) {
+          if (!doc.driveId && !doc.readOnly) {
             await pushDocToDrive(doc, true);
           }
         }
@@ -1133,6 +1188,259 @@
         });
       } catch {}
     }
+
+    // ---- Undo / redo: one step per paste, cut or typing burst ----
+    const btnUndo = document.getElementById('btn-undo');
+    const btnRedo = document.getElementById('btn-redo');
+    function refreshUndoButtons() {
+      btnUndo.disabled = undoStack.length === 0;
+      btnRedo.disabled = redoStack.length === 0;
+    }
+    let lastEditAt = 0;
+    editorEl.addEventListener('beforeinput', (e) => {
+      if (editorEl.readOnly) return;
+      const now = Date.now();
+      const bigEdit = ['insertFromPaste', 'deleteByCut', 'insertFromDrop'].includes(e.inputType);
+      if (bigEdit || now - lastEditAt > 900) {
+        undoStack.push({ content: editorEl.value, cursor: editorEl.selectionStart || 0 });
+        if (undoStack.length > 100) undoStack.shift();
+        redoStack = [];
+        refreshUndoButtons();
+      }
+      lastEditAt = now;
+    });
+    function applyHistorySnapshot(snap) {
+      editorEl.value = snap.content;
+      const doc = getCurrentDoc();
+      if (doc) {
+        doc.content = snap.content;
+        doc.updatedAt = Date.now();
+      }
+      editorEl.focus();
+      editorEl.setSelectionRange(snap.cursor, snap.cursor);
+      updateStats();
+      updateBackdrop();
+      if (previewMode) renderPreview();
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(saveLocalDocs, 350);
+      if (accessToken && doc && !doc.readOnly) {
+        setSyncStatus('busy', 'Pendiente...');
+        clearTimeout(driveSyncTimer);
+        driveSyncTimer = setTimeout(() => pushDocToDrive(doc), 1800);
+      }
+      refreshUndoButtons();
+    }
+    function doUndo() {
+      if (!undoStack.length) return;
+      redoStack.push({ content: editorEl.value, cursor: editorEl.selectionStart || 0 });
+      applyHistorySnapshot(undoStack.pop());
+    }
+    function doRedo() {
+      if (!redoStack.length) return;
+      undoStack.push({ content: editorEl.value, cursor: editorEl.selectionStart || 0 });
+      applyHistorySnapshot(redoStack.pop());
+    }
+    btnUndo.addEventListener('click', doUndo);
+    btnRedo.addEventListener('click', doRedo);
+    document.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) doRedo(); else doUndo();
+      }
+    });
+
+    // ---- Reader mode: device voice, intention by block type ----
+    const readerPane = document.getElementById('reader-pane');
+    const readerBody = document.getElementById('reader-body');
+    const readerStatus = document.getElementById('reader-status');
+    let readerBlocks = [];
+    let readerIndex = 0;
+    let readerPlaying = false;
+    let readerTimer = null;
+
+    function parseReaderBlocks(markdown) {
+      return markdown.split(/\n\s*\n/).map((raw) => {
+        const trimmed = raw.trim();
+        if (!trimmed) return null;
+        let type = 'text';
+        if (/^#{1,6}\s/.test(trimmed)) type = 'heading';
+        else if (/^>\s?/.test(trimmed)) type = 'quote';
+        else if (/^([-*+]|\d+\.)\s/m.test(trimmed)) type = 'list';
+        const text = trimmed
+          .replace(/^#{1,6}\s+/gm, '')
+          .replace(/^>\s?/gm, '')
+          .replace(/^([-*+]|\d+\.)\s+/gm, '')
+          .replace(/\*\*(.+?)\*\*/g, '$1')
+          .replace(/\*(.+?)\*/g, '$1')
+          .replace(/`(.+?)`/g, '$1')
+          .replace(/\[(.+?)\]\(.+?\)/g, '$1')
+          .replace(/<[^>]+>/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        return text ? { type, text } : null;
+      }).filter(Boolean);
+    }
+
+    function renderReader() {
+      readerBody.innerHTML = '';
+      readerBlocks.forEach((block, i) => {
+        const el = document.createElement('p');
+        el.className = 'reader-block' + (block.type === 'heading' ? ' reader-heading' : '');
+        el.textContent = block.text;
+        el.addEventListener('click', () => { readerIndex = i; highlightReaderBlock(); });
+        readerBody.appendChild(el);
+      });
+      highlightReaderBlock();
+    }
+    function highlightReaderBlock() {
+      [...readerBody.children].forEach((el, i) => el.classList.toggle('active', i === readerIndex));
+      const active = readerBody.children[readerIndex];
+      if (active) active.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      readerStatus.textContent = readerBlocks.length
+        ? `Párrafo ${readerIndex + 1} de ${readerBlocks.length}`
+        : 'Este documento no tiene texto para leer.';
+    }
+    function pickSpanishVoice() {
+      const voices = speechSynthesis.getVoices();
+      return voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('es')) || null;
+    }
+    if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => pickSpanishVoice();
+
+    function speakReaderBlock() {
+      if (!readerPlaying || readerIndex >= readerBlocks.length) {
+        readerPlaying = false;
+        if (readerIndex >= readerBlocks.length) readerStatus.textContent = 'Fin del documento.';
+        return;
+      }
+      const block = readerBlocks[readerIndex];
+      highlightReaderBlock();
+      const utter = new SpeechSynthesisUtterance(block.text);
+      const voice = pickSpanishVoice();
+      if (voice) utter.voice = voice;
+      utter.lang = voice ? voice.lang : 'es-ES';
+      const baseRate = parseFloat(document.getElementById('reader-rate').value) || 1;
+      utter.rate = block.type === 'heading' ? baseRate * 0.92 : block.type === 'quote' ? baseRate * 0.95 : baseRate;
+      utter.pitch = block.type === 'heading' ? 0.9 : 1;
+      utter.onend = () => {
+        if (!readerPlaying) return;
+        readerIndex += 1;
+        const pause = block.type === 'heading' ? 700 : 350;
+        readerTimer = setTimeout(speakReaderBlock, pause);
+      };
+      utter.onerror = () => {
+        readerStatus.textContent = 'La voz no arrancó. Revisa volumen y el interruptor de silencio del iPhone.';
+        readerPlaying = false;
+      };
+      speechSynthesis.speak(utter);
+    }
+    function stopReader() {
+      readerPlaying = false;
+      clearTimeout(readerTimer);
+      if ('speechSynthesis' in window) speechSynthesis.cancel();
+    }
+
+    document.getElementById('btn-listen').addEventListener('click', () => {
+      const doc = getCurrentDoc();
+      if (!doc) return;
+      readerBlocks = parseReaderBlocks(editorEl.value);
+      const beforeCursor = editorEl.value.slice(0, editorEl.selectionStart || 0);
+      readerIndex = Math.min(
+        Math.max(beforeCursor.split(/\n\s*\n/).length - 1, 0),
+        Math.max(readerBlocks.length - 1, 0)
+      );
+      readerPane.classList.add('visible');
+      renderReader();
+    });
+    document.getElementById('btn-reader-play').addEventListener('click', () => {
+      if (!('speechSynthesis' in window)) {
+        readerStatus.textContent = 'Este dispositivo no tiene voz de lectura.';
+        return;
+      }
+      stopReader();
+      readerPlaying = true;
+      setTimeout(speakReaderBlock, 150);
+    });
+    document.getElementById('btn-reader-pause').addEventListener('click', () => {
+      stopReader();
+      readerStatus.textContent = `Pausa en el párrafo ${readerIndex + 1} de ${readerBlocks.length}. Toca «Leer» para seguir desde ahí.`;
+    });
+    document.getElementById('btn-reader-prev').addEventListener('click', () => {
+      stopReader();
+      readerIndex = Math.max(readerIndex - 1, 0);
+      highlightReaderBlock();
+    });
+    document.getElementById('btn-reader-next').addEventListener('click', () => {
+      stopReader();
+      readerIndex = Math.min(readerIndex + 1, Math.max(readerBlocks.length - 1, 0));
+      highlightReaderBlock();
+    });
+    document.getElementById('btn-reader-test').addEventListener('click', () => {
+      if (!('speechSynthesis' in window)) {
+        readerStatus.textContent = 'Este dispositivo no tiene voz de lectura.';
+        return;
+      }
+      const utter = new SpeechSynthesisUtterance('Hola Javier, esta es la voz de lectura de Writer.');
+      const voice = pickSpanishVoice();
+      if (voice) utter.voice = voice;
+      utter.lang = voice ? voice.lang : 'es-ES';
+      utter.onstart = () => { readerStatus.textContent = 'La voz funciona. Toca «Leer» para empezar.'; };
+      utter.onerror = () => { readerStatus.textContent = 'No sonó. Revisa volumen y el interruptor de silencio del iPhone.'; };
+      speechSynthesis.speak(utter);
+    });
+    document.getElementById('btn-reader-close').addEventListener('click', () => {
+      stopReader();
+      readerPane.classList.remove('visible');
+    });
+
+    // ---- PDF import: read-only inside the app, no export, no Drive ----
+    const inputPdf = document.getElementById('input-pdf');
+    document.getElementById('btn-import-pdf').addEventListener('click', () => inputPdf.click());
+    inputPdf.addEventListener('change', async () => {
+      const file = inputPdf.files[0];
+      inputPdf.value = '';
+      if (!file) return;
+      if (!window.pdfjsLib) {
+        alert('El lector de PDF aún no cargó. Espera unos segundos y vuelve a intentarlo.');
+        return;
+      }
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      try {
+        setSyncStatus('busy', 'Leyendo PDF...');
+        const data = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data }).promise;
+        const pages = [];
+        for (let p = 1; p <= pdf.numPages; p++) {
+          const page = await pdf.getPage(p);
+          const tc = await page.getTextContent();
+          let text = '';
+          let lastY = null;
+          for (const item of tc.items) {
+            const y = item.transform ? item.transform[5] : null;
+            if (lastY !== null && y !== null && Math.abs(y - lastY) > 2) text += '\n';
+            text += item.str + ' ';
+            lastY = y;
+          }
+          pages.push(`## Página ${p}\n\n${text.replace(/[ \t]+/g, ' ').trim()}`);
+        }
+        const content = pages.join('\n\n');
+        if (content.replace(/## Página \d+/g, '').trim().length < 50) {
+          setSyncStatus('err', 'PDF sin texto');
+          alert('Este PDF no trae texto, parece escaneado como imagen. Necesita OCR, que es la siguiente fase.');
+          return;
+        }
+        const doc = createDocObject(file.name.replace(/\.pdf$/i, '') + '.md', content);
+        doc.readOnly = true;
+        docs.push(doc);
+        saveLocalDocs();
+        selectDoc(doc.id);
+        sidebarEl.classList.add('collapsed');
+        setSyncStatus('', 'PDF importado, solo lectura');
+      } catch (err) {
+        setSyncStatus('err', 'Error al leer PDF');
+        alert('No pude leer ese PDF. Si es muy grande, el teléfono puede quedarse sin espacio local.');
+      }
+    });
 
     loadLocalDocs();
 
