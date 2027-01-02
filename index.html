@@ -382,8 +382,10 @@
       padding: calc(24px + env(safe-area-inset-top, 0px)) 20px 40px;
       line-height: 1.7; font-size: 18px;
     }
-    .status-actions { display: flex; gap: 16px; }
+    .status-actions { display: flex; gap: 20px; align-items: center; }
     .status-actions .btn { font-size: 12px; color: var(--muted); padding: 6px 2px; }
+    .icon-btn { background: none; border: none; display: inline-flex; }
+    .icon-btn svg { width: 19px; height: 19px; }
     #reader-body .reader-block { padding: 6px 10px; border-radius: 8px; margin: 0 0 14px; }
     #reader-body .reader-block.active { background: rgba(255, 159, 10, 0.22); }
     #reader-body .reader-heading { font-weight: 700; font-size: 22px; }
@@ -527,9 +529,9 @@
           <span id="sync-label">Local</span>
         </div>
         <div class="status-actions">
-          <button class="btn" id="btn-undo" title="Deshacer (Cmd+Z)" disabled>Deshacer</button>
-          <button class="btn" id="btn-redo" title="Rehacer (Cmd+Shift+Z)" disabled>Rehacer</button>
-          <button class="btn" id="btn-listen" title="Escuchar este documento">Escuchar</button>
+          <button class="btn icon-btn" id="btn-undo" title="Deshacer (Cmd+Z)" aria-label="Deshacer" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+          <button class="btn icon-btn" id="btn-redo" title="Rehacer (Cmd+Shift+Z)" aria-label="Rehacer" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+          <button class="btn icon-btn" id="btn-listen" title="Escuchar este documento" aria-label="Escuchar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4.5v15l13-7.5z"/></svg></button>
         </div>
         <div id="stats">0 palabras · 0 min</div>
       </footer>
