@@ -1295,11 +1295,18 @@
     let readerTimer = null;
 
     function parseReaderBlocks(markdown) {
-      return markdown.split(/\n\s*\n/).map((raw) => {
+      // Protect inline SVG (it may contain blank lines) from block splitting.
+      const svgs = [];
+      const protectedText = markdown.replace(/<svg[\s\S]*?<\/svg>/g, (m) => {
+        svgs.push(m);
+        return '\n\n@@WRITER_SVG_' + (svgs.length - 1) + '@@\n\n';
+      });
+      return protectedText.split(/\n\s*\n/).map((raw) => {
         const trimmed = raw.trim();
         if (!trimmed) return null;
+        const svgMatch = trimmed.match(/^@@WRITER_SVG_(\d+)@@$/);
+        if (svgMatch) return { type: 'svg', text: '', svg: svgs[Number(svgMatch[1])] };
         let type = 'text';
-        if (/^<svg[\s>]/.test(trimmed)) return { type: 'svg', text: '', svg: trimmed };
         if (/^#{1,6}\s/.test(trimmed)) type = 'heading';
         else if (/^>\s?/.test(trimmed)) type = 'quote';
         else if (/^([-*+]|\d+\.)\s/m.test(trimmed)) type = 'list';
