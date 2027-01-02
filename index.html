@@ -390,8 +390,14 @@
     .status-actions .btn { font-size: 12px; color: var(--muted); padding: 6px 2px; }
     .icon-btn { background: none; border: none; display: inline-flex; }
     .icon-btn svg { width: 19px; height: 19px; }
-    #reader-body .reader-block { padding: 6px 10px; border-radius: 8px; margin: 0 0 14px; }
-    #reader-body .reader-block.active { background: rgba(255, 159, 10, 0.22); }
+    #reader-body .reader-block { padding: 6px 10px; margin: 0 0 14px; opacity: 0.4; transition: opacity 0.25s ease; }
+    #reader-body .reader-block.active { opacity: 1; }
+    #reader-body .reader-word { border-radius: 3px; }
+    #reader-body .reader-word.current { background: var(--text); color: var(--bg); }
+    #reader-body svg {
+      max-width: 100%; height: auto; display: block; margin: 20px auto;
+      background: #ffffff; border-radius: 8px; padding: 8px; box-sizing: border-box;
+    }
     #reader-body .reader-heading { font-weight: 700; font-size: 22px; }
 
     /* Modal */
@@ -1284,6 +1290,7 @@
         const trimmed = raw.trim();
         if (!trimmed) return null;
         let type = 'text';
+        if (/^<svg[\s>]/.test(trimmed)) return { type: 'svg', text: '', svg: trimmed };
         if (/^#{1,6}\s/.test(trimmed)) type = 'heading';
         else if (/^>\s?/.test(trimmed)) type = 'quote';
         else if (/^([-*+]|\d+\.)\s/m.test(trimmed)) type = 'list';
@@ -1307,7 +1314,25 @@
       readerBlocks.forEach((block, i) => {
         const el = document.createElement('p');
         el.className = 'reader-block' + (block.type === 'heading' ? ' reader-heading' : '');
-        el.textContent = block.text;
+        if (block.type === 'svg') {
+          el.innerHTML = block.svg;
+        } else {
+          block.words = [];
+          let offset = 0;
+          block.text.split(/(\s+)/).forEach((part) => {
+            if (!part) return;
+            if (/^\s+$/.test(part)) {
+              el.appendChild(document.createTextNode(part));
+            } else {
+              const span = document.createElement('span');
+              span.className = 'reader-word';
+              span.textContent = part;
+              el.appendChild(span);
+              block.words.push({ el: span, start: offset, end: offset + part.length });
+            }
+            offset += part.length;
+          });
+        }
         el.addEventListener('click', () => { readerIndex = i; highlightReaderBlock(); });
         readerBody.appendChild(el);
       });
@@ -1327,6 +1352,22 @@
     }
     if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => pickSpanishVoice();
 
+    let wordTimer = null;
+    function highlightWordAt(block, charIndex) {
+      if (!block.words) return;
+      let current = null;
+      for (const w of block.words) {
+        if (charIndex >= w.start) current = w;
+        else break;
+      }
+      block.words.forEach((w) => w.el.classList.toggle('current', w === current));
+    }
+    function clearWordHighlight() {
+      clearInterval(wordTimer);
+      wordTimer = null;
+      readerBody.querySelectorAll('.reader-word.current').forEach((el) => el.classList.remove('current'));
+    }
+
     function speakReaderBlock() {
       if (!readerPlaying || readerIndex >= readerBlocks.length) {
         readerPlaying = false;
@@ -1335,6 +1376,10 @@
       }
       const block = readerBlocks[readerIndex];
       highlightReaderBlock();
+      if (block.type === 'svg') {
+        readerTimer = setTimeout(() => { readerIndex += 1; speakReaderBlock(); }, 1200);
+        return;
+      }
       const utter = new SpeechSynthesisUtterance(block.text);
       const voice = pickSpanishVoice();
       if (voice) utter.voice = voice;
@@ -1342,13 +1387,35 @@
       const baseRate = parseFloat(document.getElementById('reader-rate').value) || 1;
       utter.rate = block.type === 'heading' ? baseRate * 0.92 : block.type === 'quote' ? baseRate * 0.95 : baseRate;
       utter.pitch = block.type === 'heading' ? 0.9 : 1;
+      let boundarySeen = false;
+      utter.onboundary = (e) => {
+        if (typeof e.charIndex === 'number') {
+          boundarySeen = true;
+          highlightWordAt(block, e.charIndex);
+        }
+      };
+      utter.onstart = () => {
+        // Word-by-word focus: follow voice boundary events when the phone
+        // sends them, otherwise estimate from speaking rate.
+        const startedAt = Date.now();
+        const charsPerSecond = 14 * utter.rate;
+        highlightWordAt(block, 0);
+        clearInterval(wordTimer);
+        wordTimer = setInterval(() => {
+          if (boundarySeen || !readerPlaying) return;
+          const elapsed = (Date.now() - startedAt) / 1000;
+          highlightWordAt(block, Math.min(elapsed * charsPerSecond, block.text.length - 1));
+        }, 120);
+      };
       utter.onend = () => {
+        clearWordHighlight();
         if (!readerPlaying) return;
         readerIndex += 1;
         const pause = block.type === 'heading' ? 700 : 350;
         readerTimer = setTimeout(speakReaderBlock, pause);
       };
       utter.onerror = () => {
+        clearWordHighlight();
         readerStatus.textContent = 'La voz no arrancó. Revisa volumen y el interruptor de silencio del iPhone.';
         readerPlaying = false;
       };
@@ -1357,6 +1424,7 @@
     function stopReader() {
       readerPlaying = false;
       clearTimeout(readerTimer);
+      clearWordHighlight();
       if ('speechSynthesis' in window) speechSynthesis.cancel();
     }
 
