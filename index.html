@@ -766,7 +766,16 @@
 
     function renderPreview() {
       if (window.marked) {
-        previewContentEl.innerHTML = window.marked.parse(editorEl.value);
+        // Protect inline SVG from the Markdown parser, which splits it and
+        // leaks its labels as plain text.
+        const svgs = [];
+        const protectedText = editorEl.value.replace(/<svg[\s\S]*?<\/svg>/g, (m) => {
+          svgs.push(m);
+          return '\n\n@@WRITER_SVG_' + (svgs.length - 1) + '@@\n\n';
+        });
+        let html = window.marked.parse(protectedText);
+        html = html.replace(/<p>@@WRITER_SVG_(\d+)@@<\/p>/g, (m, i) => svgs[Number(i)] || '');
+        previewContentEl.innerHTML = html;
       } else {
         previewContentEl.innerHTML = '<pre>' + escapeHtml(editorEl.value) + '</pre>';
       }
