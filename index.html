@@ -143,8 +143,8 @@
     }
 
     .topbar {
-      height: 48px;
-      padding: 0 16px;
+      min-height: 48px;
+      padding: env(safe-area-inset-top, 0px) 16px 0;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -312,8 +312,9 @@
 
     /* Status bar */
     .statusbar {
-      height: 32px;
-      padding: 0 20px;
+      min-height: 40px;
+      padding: 0 20px env(safe-area-inset-bottom, 0px);
+      gap: 12px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -364,13 +365,25 @@
     }
     #reader-pane.visible { display: flex; }
     #reader-controls {
-      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-      padding: 12px; border-bottom: 1px solid var(--border);
-      font-family: var(--font-editor); font-size: 14px;
+      order: 2;
+      display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center;
+      padding: 10px 20px calc(10px + env(safe-area-inset-bottom, 0px));
+      border-top: 1px solid var(--border);
+      font-family: var(--font-editor); font-size: 13px; color: var(--muted);
     }
-    #reader-controls .btn { border: 1px solid var(--border); padding: 8px 12px; }
-    #reader-status { width: 100%; color: var(--muted); font-size: 13px; }
-    #reader-body { overflow-y: auto; padding: 24px 20px 80px; line-height: 1.7; font-size: 18px; }
+    #reader-controls .btn { padding: 6px 2px; font-size: 13px; color: var(--muted); }
+    #reader-controls select {
+      background: none; border: none; color: var(--muted);
+      font-family: var(--font-editor); font-size: 13px;
+    }
+    #reader-status { width: 100%; color: var(--muted); font-size: 12px; }
+    #reader-body {
+      order: 1; flex: 1; overflow-y: auto;
+      padding: calc(24px + env(safe-area-inset-top, 0px)) 20px 40px;
+      line-height: 1.7; font-size: 18px;
+    }
+    .status-actions { display: flex; gap: 16px; }
+    .status-actions .btn { font-size: 12px; color: var(--muted); padding: 6px 2px; }
     #reader-body .reader-block { padding: 6px 10px; border-radius: 8px; margin: 0 0 14px; }
     #reader-body .reader-block.active { background: rgba(255, 159, 10, 0.22); }
     #reader-body .reader-heading { font-weight: 700; font-size: 22px; }
@@ -467,9 +480,6 @@
           <input type="text" class="filename-input" id="filename" value="Sin título.md" spellcheck="false" />
         </div>
         <div class="topbar-right">
-          <button class="btn" id="btn-undo" title="Deshacer (Cmd+Z)" disabled>↩</button>
-          <button class="btn" id="btn-redo" title="Rehacer (Cmd+Shift+Z)" disabled>↪</button>
-          <button class="btn" id="btn-listen" title="Escuchar este documento">▶ Escuchar</button>
           <button class="btn" id="btn-focus" title="Modo Foco (Cmd+Shift+F)">Foco</button>
           <button class="btn" id="btn-preview" title="Vista Previa (Cmd+P)">Vista</button>
           <button class="btn" id="btn-sync" title="Sincronizar ahora">↻</button>
@@ -491,10 +501,10 @@
 
       <div id="reader-pane">
         <div id="reader-controls">
-          <button class="btn" id="btn-reader-play">▶ Leer</button>
-          <button class="btn" id="btn-reader-pause">⏸ Pausa</button>
-          <button class="btn" id="btn-reader-prev">⏮ Párrafo</button>
-          <button class="btn" id="btn-reader-next">Párrafo ⏭</button>
+          <button class="btn" id="btn-reader-play">Leer</button>
+          <button class="btn" id="btn-reader-pause">Pausa</button>
+          <button class="btn" id="btn-reader-prev">Anterior</button>
+          <button class="btn" id="btn-reader-next">Siguiente</button>
           <label>Velocidad
             <select id="reader-rate">
               <option value="0.85">0.85×</option>
@@ -505,7 +515,7 @@
             </select>
           </label>
           <button class="btn" id="btn-reader-test">Probar voz</button>
-          <button class="btn" id="btn-reader-close">✕ Cerrar</button>
+          <button class="btn" id="btn-reader-close">Cerrar</button>
           <div id="reader-status">Toca «Probar voz» una vez. Si no suena, revisa volumen y el interruptor de silencio del iPhone.</div>
         </div>
         <div id="reader-body"></div>
@@ -515,6 +525,11 @@
         <div>
           <span class="sync-dot" id="sync-dot"></span>
           <span id="sync-label">Local</span>
+        </div>
+        <div class="status-actions">
+          <button class="btn" id="btn-undo" title="Deshacer (Cmd+Z)" disabled>Deshacer</button>
+          <button class="btn" id="btn-redo" title="Rehacer (Cmd+Shift+Z)" disabled>Rehacer</button>
+          <button class="btn" id="btn-listen" title="Escuchar este documento">Escuchar</button>
         </div>
         <div id="stats">0 palabras · 0 min</div>
       </footer>
